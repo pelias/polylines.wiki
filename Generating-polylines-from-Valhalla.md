@@ -1,13 +1,13 @@
 Mapzen created an opensource routing engine called [Valhalla](https://github.com/valhalla).
 
-An [export script](https://github.com/valhalla/tools/pull/68) was added to the valhalla tools repo which enables exporting the routing graph as polylines.
+An [export script](https://github.com/valhalla/valhalla/blob/master/src/valhalla_export_edges.cc) was added to the valhalla tools repo which enables exporting the routing graph as polylines.
 
 The polylines can then be imported using the scripts in this repo.
 
 This document outlines the process of installing the tools, fetching the data and creating the extracts.
 
 ## Building valhalla
-Use the [installation instructions](https://github.com/valhalla/tools#building-and-running-valhalla) on the valhalla repo to compile the tools.
+Use the [installation instructions](https://github.com/valhalla/valhalla#documentation) on the valhalla repo to compile the tools.
 
 The server and demo are optional, you probably won't be running an instance of the routing engine so you may elect to skip these parts.
 
@@ -15,60 +15,36 @@ If you are rebuilding after updating the software you may need to rebuild all th
 
 The build itself can take some time, sit back and grab a coffee.
 
-### Gotchas
-
-On more recent versions of Ubuntu you might find some of the `apt` versions have changed. eg. if you get a message such as:
-
-```
-E: Unable to locate package libboost1.54-all-dev
-```
-
-You can substitute it for a newer version such as: `libboost1.58-all-dev`.
-
-```
-$ apt-cache search libboost1
-libboost1.58-dbg - Boost C++ Libraries with debug symbols
-libboost1.58-dev - Boost C++ Libraries development files
-libboost1.58-doc - Boost.org libraries documentation
-libboost1.58-tools-dev - Boost C++ Libraries development tools
-libboost1.58-all-dev - Boost C++ Libraries development files (ALL)
-```
-
-It's possible that your `LD_LIBRARY_PATH` is not set correctly and `echo $LD_LIBRARY_PATH` returns nothing.
-
-In this case you can run:
-
-```
-export LD_LIBRARY_PATH=.:`cat /etc/ld.so.conf.d/* | grep -v -E "#" | tr "\\n" ":" | sed -e "s/:$//g"`
-```
-
 ### Confirm
 
 Once the tools are installed you should be able to find them on your `PATH`:
 
+```sh
+which valhalla_export_edges
+# this should return the following: /usr/local/bin/valhalla_export_edges
 ```
-peter: .../pelias/polylines (master)$ val
-valhalla_benchmark_adjacency_list  valhalla_build_timezones           valhalla_run_isochrone
-valhalla_benchmark_admins          valhalla_build_transit             valhalla_run_map_match
-valhalla_benchmark_loki            valhalla_elevation_service         valhalla_run_matrix
-valhalla_benchmark_skadi           valhalla_export_edges              valhalla_run_route
-valhalla_build_admins              valhalla_loki_worker               valhalla_skadi_worker
-valhalla_build_connectivity        valhalla_map_match_service         valhalla_thor_worker
-valhalla_build_elevation           valhalla_meili_worker              valhalla_tyr_worker
-valhalla_build_speeds              valhalla_odin_worker               valhalla_ways_to_edges
-valhalla_build_statistics          valhalla_query_transit             validlocale
-valhalla_build_tiles               valhalla_route_service 
+
+and to check if they are useable:
+
+```sh
+valhalla_build_tiles --help
+```
+
+### Gotchas
+
+If you have an error regarding missing shared object files, you will need to run the following command as root or with sudo priviliges:
+
+```sh
+ldconfig
 ```
 
 ## Configuration
 
-Most valhalla scripts reference the config file `conf/valhalla.json` which can be customized to change the locations of directories on disk. A [default config](https://github.com/valhalla/conf) is used if a custom config is not provided.
+Build a config file according to the [documentation](https://github.com/valhalla/valhalla#running):
 
-If you are downloading pre-generated tiles then you will need to extract them in to your `tile_dir`.
-
-```
-peter: .../www/valhalla$ grep tile_dir conf/valhalla.json
-    "tile_dir": "/data/valhalla",
+```sh
+mkdir -p valhalla_tiles
+valhalla_build_config --mjolnir-tile-dir ${PWD}/valhalla_tiles --mjolnir-tile-extract ${PWD}/valhalla_tiles.tar --mjolnir-timezone ${PWD}/valhalla_tiles/timezones.sqlite --mjolnir-admin ${PWD}/valhalla_tiles/admins.sqlite > valhalla.json
 ```
 
 ## Generating tiles
@@ -78,7 +54,7 @@ Tiles can be pre-generated and hosted or cut on demand. If you already have tile
 The install script above includes a script which generated tiles for `switzerland` and `liechtenstein`:
 
 ```
-LD_LIBRARY_PATH=/usr/lib:/usr/local/lib valhalla_build_tiles -c conf/valhalla.json switzerland-latest.osm.pbf liechtenstein-latest.osm.pbf
+valhalla_build_tiles -c valhalla.json switzerland-latest.osm.pbf liechtenstein-latest.osm.pbf
 ```
 
 ## Cutting polyline extracts
@@ -103,18 +79,9 @@ valhalla_export_edges is a simple command line test tool which dumps information
 An extract can be produced with a command such as this, make sure you redirect the `stdout` stream somewhere.
 
 ```
-$ valhalla_export_edges --config conf/valhalla.json > my_extract.polyline
+$ valhalla_export_edges --config valhalla.json > my_extract.polyline
 2016/08/16 09:27:15.865953 [INFO] Enumerating edges...
 ...
-```
-
-### Gotchas
-
-If you have an error regarding missing shared object files, you will need to set your `LD_LIBRARY_PATH` env var, see above.
-
-```
-$ valhalla_export_edges --config conf/valhalla.json
-valhalla_export_edges: error while loading shared libraries: libvalhalla_baldr.so.0: cannot open shared object file: No such file or directory
 ```
 
 ### How long does it take?
